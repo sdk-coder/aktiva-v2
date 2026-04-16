@@ -53,4 +53,4 @@ Pengembangan jangka menengah/panjang (*Future Scope*) untuk memastikan **Aktiva 
    - **Smart Selling (*Prompt to Sales*):** Membuat *Sales Order* atau *Quotation* hanya bermodalkan *prompting* natural (Misal: *"Tolong pesankan 50 unit barang X untuk Klien Y besok pagi"*).
    - **Computer Vision (AI OCR):** Verifikasi barang masuk (*receiving*) dan ekstraksi *Purchase Invoice* / Surat Jalan vendor secara instan hanya menggunakan *scan* pindaian (kamera/dokumen).
 3. **Public Web API (*Developer Portal Ecosystem*):**
-   - Menyediakan dokumentasi *Public API* (Misal pakai Swagger/OpenAPI) sehingga klien berskala enterprise bisa mengintegrasikan aplikasi internal buatan mereka sendiri, atau menggunakan *POS Hardware/Software Vendor Lain* agar data nyambung secara langsung ke ERP Aktiva.
+   - Menyediakan dokumentasi *Public API* (Misal pakai Swagger/OpenAPI) sehingga klien berskala enterprise bisa mengintegrasikan aplikasi internal buatan mereka sendiri, atau menggunakan *POS Hardware/Software Vendor Lain* agar data nyambung secara langsung ke ERP Aktiva..

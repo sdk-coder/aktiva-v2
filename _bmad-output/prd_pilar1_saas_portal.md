@@ -38,4 +38,4 @@
 
 ## 4. Requirement Non-Fungsional & Teknis Database
 - **Database Control Plane (Tabel Master SaaS):** `Tenants`, `Subscriptions`, `Invoices`, `PricingPlans`, `FeatureLocks`, `PaymentsLog`, `SupportTickets`.
-- **Integrasi Keamanan API:** Menggunakan OAuth2 / JWT yang diterbitkan dari domain Control Plane untuk divalidasi oleh Web ERP saat *login*.
+- **Integrasi Keamanan API:** Menggunakan OAuth2 / JWT yang diterbitkan dari domain Control Plane untuk divalidasi oleh Web ERP saat *login*..

@@ -15,6 +15,9 @@
 - **Master Barang (Items & SKU) (Advanced UoM Pricing):** 
   - Dukungan multi-satuan (*Unit of Measure*) beserta rasio konversi terotomatisasi.
   - Opsi *Barang Timbangan* untuk menampung desimal.
+- **Master Entitas Mitra Bisnis (*Contact / Business Partner Master*):** 
+  - Menempatkan Pelanggan (Customer) dan Vendor (Supplier) dalam satu atap arsitektur tabel **"Kontak"**.
+  - Satu profil *"Mitra Bisnis A"* dapat memiliki bendera ceklis ganda *(Toggle Status: IsCustomer & IsSupplier)*. Menghindari duplikasi profil ganda bagi perusahaan yang bertindak kulakan sekaligus pembeli. (Sangat menopang fitur *Cross-Settlement* / tutup buku utang disilang dengan piutang dsb).
 - **Dynamic Pricing Engine (Sistem Pricelist Bertingkat):**
   - Harga jual sistem **tidak absolut/statis**. 
   - Terdapat matriks *Pricelist* lanjutan yang dapat menimpa *(override)* harga barang dasar tergantung dari tiga sumbu variabel:
@@ -24,7 +27,7 @@
 
 ### B. Modul Pembelian Berantai (Purchasing Chain Flow)
 - **Rantai Dokumen:** `Purchase Order (PO)` ➔ `Goods Receipt (Penerimaan)` ➔ `Purchase Invoice (Faktur Pembelian)`.
-- **Fleksibilitas: Pembelian Tunai, Utang (Credit term basis), Konsinyasi.**
+- **Fleksibilitas:** Men-support Pembelian Tunai, Utang (Credit term basis), Konsinyasi.
 - **Approval Workflow (Birokrasi Sistem):** Dokumen bernilai finansial wajib ditandatangani digital (Di- *Approve*) oleh Manajer sebelum tereksekusi.
 
 ### C. Modul Inventaris & Akuntansi Biaya (Costing)
@@ -33,15 +36,27 @@
 - **Kartu Stok (Stock Card)** dan **Stock Opname**.
 
 ### D. Modul Penjualan Web (Sales Flow Chain & Mode)
-- **Rantai Dokumen Penjualan:** `Sales Order (Pesanan)` ➔ `Delivery Order (Pengiriman / DO)` ➔ `Sales Invoice (Faktur Tagihan)`. Menghindari barang terkirim tanpa tertagih (*Unbilled DO*).
+- **Rantai Dokumen Penjualan Ekstensif & *Pro Forma* (*B2B / Wholesale*):**
+  - Alur menyeluruh dan mutlak: `Sales Quotation (Penawaran Harga)` ➔ `Sales Order (Pesanan Resmi)` ➔ **`Pro Forma Invoice (Faktur Prabayaran/DP)`** ➔ `Delivery Order (Pengiriman)` ➔ `Sales Invoice (Faktur Akhir)`. 
+  - **Fungsi Pro Forma Invoice:** Memfasilitasi penerbitan surat tagihan resmi sementara bagi klien korporasi B2B untuk menyetorkan Uang Muka (*Down Payment* / DP) atau *"Cash Before Delivery"* sebelum pihak gudang merealisasikan perangkaian dan pengiriman barang (*Delivery Order*).
+  - Penyelesaian konflik/Retur: `Sales Return` direkam untuk mengembalikan fisik barang ke gudang secara sistem sembari mencetak `Credit Note` (Nota Kredit) yang nilainya dapat disimpan ke dompet virtual (*Customer Deposit*) pelanggan atau dicairkan tunai.
 - **Model Penjualan Web yang Didukung:**
   - *Cash and Carry* Web.
   - Penjualan berbasis Piutang Termin (Kredit/Tempo).
   - Skema transaksi Konsinyasi (Titip Jual).
-  - Sinkronisasi mutlak dari struk ritel pos Aplikasi (Pilar 3).
+  - Sinkronisasi mutlak dari struk ritel pos Aplikasi Offline (Pilar 3).
+- **Proteksi Piutang (*Credit Limit Blocker*):**
+  - Mencegah tereksekusinya dokumen *Sales Order* untuk klien tipe cicilan yang total pesanan barunya + nilai penunggakannya melebihi *Batas Plafon Kredit* yang diizinkan untuk profil mereka.
+- **Penjejakan Komisi & Promosi Dinamis:**
+  - Mampu mencatut nama **Salesman** pelaksana (tenaga penjual lapangan) ke dalam dokumen penjualan agar komisi cair jika tagihan lunas.
+  - Aplikasi merespons pengaplikasian ekstra Diskon secara manual (_ad-hoc display_) baik pada total nilai Dokumen/Nota maupun persentase/potongan spesifik per-Baris.
 
 ### E. Modul Keuangan Dasar (Finance & Accounting)
-- **AP / AR (Hutang / Piutang):** Pengingat riwayat Faktur Tagihan.
+- **Manajemen Deposit Pelanggan (Customer Wallet/Deposit):**
+  - **Saldo Titipan B2B:** Mendukung fasilitas simpanan uang pelanggan *(Customer Credit Balance)*. Jika pelanggan menitipkan uangnya di awal (Deposit Tunai), atau mempunyai sisa *Refund* dari retur (*Credit Note*), saldo tersebut tersimpan rapi sebagai kewajiban (*liability*) toko.
+  - **Pemotongan Otomatis:** Pegawai Finance bisa menggunakan saldo uang deposit ini untuk membayar / melunasi *Sales Invoice* milik pelanggan tersebut di waktu mendatang.
+  - **Pencairan (Cash Withdrawal):** Fasilitas bagi pelanggan untuk mencairkan sebagian saldo deposit kembali ke rekening bank mereka jika mereka sudah tidak ingin menahan saldo di toko.
+- **AP / AR (Hutang / Piutang):** Pengingat riwayat Faktur Tagihan. Kehadiran Pro Forma dan DP otomatis akan dikalkulasi sebagai Faktor Pengurang Nilai AR.
 - **General Ledger (Jurnal Umum):** Integrasi sistem ganda *(Double Entry)* otomatis.
 - **Pelaporan (*Reporting Dashboard*):** *Sales Harian*, *Profit/Loss*, dan *Stock Valuation*.
 
