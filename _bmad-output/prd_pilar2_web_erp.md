@@ -58,7 +58,13 @@
   - **Pencairan (Cash Withdrawal):** Fasilitas bagi pelanggan untuk mencairkan sebagian saldo deposit kembali ke rekening bank mereka jika mereka sudah tidak ingin menahan saldo di toko.
 - **AP / AR (Hutang / Piutang):** Pengingat riwayat Faktur Tagihan. Kehadiran Pro Forma dan DP otomatis akan dikalkulasi sebagai Faktor Pengurang Nilai AR.
 - **General Ledger (Jurnal Umum):** Integrasi sistem ganda *(Double Entry)* otomatis.
-- **Pelaporan (*Reporting Dashboard*):** *Sales Harian*, *Profit/Loss*, dan *Stock Valuation*.
+
+### F. Multi-Department Analytics & Role-Based Dashboard
+Sistem ERP **tidak menggunakan satu buah rancangan Dashboard/Homepage tunggal**. Layar pendaratan beranda (*analytic widgets*) bersifat sangat dinamis dan berubah 100% mengikuti Jabatan Hak Akses Karyawan (*Role-Based*) yang *Log In*:
+- **Executive/Admin Dashboard:** Ruang kemudi *helicopter-view* khusus bagi direksi/Owner. Menyoroti total pergerakan uang & *revenue* gabungan mult-cabang, perbandingan grafik Tahun ke Tahun (YoY), indikator *Fraud*, serta beban perusahaan keseluruhan.
+- **Sales Dashboard:** Tampilan khusus armada Penjual. Fokus memperlihatkan *Top Selling Items* bulan ini, status nilai target penjualan harian/bulanan personal, jumlah tagihan *Quotation* yang masih *'gantung'/pending*, dan kalkulasi komisi berjalan.
+- **Warehouse Dashboard (Logistik):** Visualisasi kaku bagi Kepala Gudang. Radar pengingat: "Daftar Barang yang menyentuh batas kritis Stok Habis (*Reorder Point*)", deretan antrean surat *Delivery Order (DO)* yang terancam tenggat pengiriman, serta manifest penerimaan truk kontainer hari ini.
+- **Finance Dashboard (Keuangan):** Monitor denyut nadi keuangan (*Cashflow Indicator*). Alarm visual mencolok bagi *Invoice Customer* yang gagal bayar masuk tanggal kedaluwarsa utang (*Aging Schedule*), kewajiban pembayaran tempo ke Master Vendor, dan neraca riwayat bank harian.
 
 ## 4. Requirement Teknis Terkait
 - **Pembatasan Data (*Tenant Context*):** Pemisahan data *(Isolated Database Querying)* berbasis _Subdomain_.
