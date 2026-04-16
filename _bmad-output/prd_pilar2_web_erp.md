@@ -33,13 +33,19 @@
 ### C. Modul Inventaris & Akuntansi Biaya (Costing)
 - **Metode Evaluasi Cost (COGS - FIFO / Lot Tracking).**
 - **Mutasi Stok (Stock Transfer)** antar Gudang/Cabang.
+- **Alur Retur & Resolusi Menggantung (R.M.A / *Return Merchandise Authorization*):**
+  - Mengingat realita bisnis bahwa Retur Pembelian/Penjualan tidak pernah selesai dalam waktu 1 jam, ERP menyuguhkan status dokumen *"Pending Resolution"* (Menunggu Penyelesaian).
+  - *Contoh Alur Retur ke Supplier:* Ketika barang afkir meniggalkan gudang, sistem mendebet sebuah penampung Aset Semu bernama *"Klaim Retur Berjalan"*. Dokumen akan *"mangkrang"* (menunggu) hingga Supplier memberi kepastian. Setelah kepastian didapat, pengguna tinggal memilih 3 macam akhir resolusinya:
+    1. **Tukar Guling Fisik:** Perintah mencatat masuk '*Goods Receipt*' barang baru tanpa menimbulkan utang finansial baru.
+    2. **Refund Tunai:** Perintah bagi *Finance* untuk menerima pengembalian uang dari *Supplier* via Transfer Bank.
+    3. **Deposit/Potong Tagihan (Credit Note):** Menyimpan piutang retur tadi untuk langsung dikurangkan dari faktur tagihan belanja dengan vendor yang bersangkutan di kemudian hari.
 - **Kartu Stok (Stock Card)** dan **Stock Opname**.
 
 ### D. Modul Penjualan Web (Sales Flow Chain & Mode)
 - **Rantai Dokumen Penjualan Ekstensif & *Pro Forma* (*B2B / Wholesale*):**
   - Alur menyeluruh dan mutlak: `Sales Quotation (Penawaran Harga)` ➔ `Sales Order (Pesanan Resmi)` ➔ **`Pro Forma Invoice (Faktur Prabayaran/DP)`** ➔ `Delivery Order (Pengiriman)` ➔ `Sales Invoice (Faktur Akhir)`. 
   - **Fungsi Pro Forma Invoice:** Memfasilitasi penerbitan surat tagihan resmi sementara bagi klien korporasi B2B untuk menyetorkan Uang Muka (*Down Payment* / DP) atau *"Cash Before Delivery"* sebelum pihak gudang merealisasikan perangkaian dan pengiriman barang (*Delivery Order*).
-  - Penyelesaian konflik/Retur: `Sales Return` direkam untuk mengembalikan fisik barang ke gudang secara sistem sembari mencetak `Credit Note` (Nota Kredit) yang nilainya dapat disimpan ke dompet virtual (*Customer Deposit*) pelanggan atau dicairkan tunai.
+  - Alur Eksekusi Retur (Terkandung dengan Metodelogi R.M.A persis di poin C). Dokumen berstatus gantung dan resolusinya (Tukar fisik/potong deposit) menunggu keputusan akhir.
 - **Model Penjualan Web yang Didukung:**
   - *Cash and Carry* Web.
   - Penjualan berbasis Piutang Termin (Kredit/Tempo).
@@ -52,6 +58,9 @@
   - Aplikasi merespons pengaplikasian ekstra Diskon secara manual (_ad-hoc display_) baik pada total nilai Dokumen/Nota maupun persentase/potongan spesifik per-Baris.
 
 ### E. Modul Keuangan Dasar (Finance & Accounting)
+- **Dynamic Tax Engine (Mesin Kalkulasi Pajak):**
+  - Kapabilitas sistem yang sanggup merespons gejolak tarif pajak (Misal: pergeseran PPN dari 11% menjadi 12%) secara dinamis.
+  - Sistem memiliki formula pelekatan persentase pajak per baris jenis komoditas, dengan mode perhitungan dinamis apakah harga dasar tersebut *Tax Inclusive* (Sudah termasuk pajak) atau *Tax Exclusive* (Belum dilabeli pajak).
 - **Manajemen Deposit Pelanggan (Customer Wallet/Deposit):**
   - **Saldo Titipan B2B:** Mendukung fasilitas simpanan uang pelanggan *(Customer Credit Balance)*. Jika pelanggan menitipkan uangnya di awal (Deposit Tunai), atau mempunyai sisa *Refund* dari retur (*Credit Note*), saldo tersebut tersimpan rapi sebagai kewajiban (*liability*) toko.
   - **Pemotongan Otomatis:** Pegawai Finance bisa menggunakan saldo uang deposit ini untuk membayar / melunasi *Sales Invoice* milik pelanggan tersebut di waktu mendatang.
