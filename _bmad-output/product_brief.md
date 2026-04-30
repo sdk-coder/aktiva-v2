@@ -17,8 +17,12 @@ Sistem V2 ini didesain menggunakan kombinasi **Vue.js + .NET 10** dalam corak mo
 
 ## 3. Cakupan Produk (4 Pilar Utama)
 
-### A. Landing Page + Control Panel User (SaaS Portal / Control Plane)
-- Pintu gerbang utama (*sales, marketing*) serta tempat *owner* melakukan registrasi, *free trial*, konfigurasi *billing*, penambahan cabang, dan sinkronisasi sub-domain klien.
+### A. Landing Page + Tenant Control Panel + Super Admin Control Plane
+- Pilar SaaS Portal dibagi menjadi **dua aplikasi web terpisah** yang memakai infrastruktur **Control Plane DB** yang sama:
+  1. **Tenant Control Panel:** Pintu gerbang mandiri untuk *tenant owner* melakukan registrasi, *free trial*, konfigurasi *billing*, penambahan cabang, aktivasi aplikasi, dan sinkronisasi sub-domain/custom domain klien.
+  2. **Super Admin Control Plane:** Aplikasi internal Aktiva untuk mengelola tenant secara global, aplikasi yang tersedia di platform, aktivasi/deaktivasi tenant, pengaturan paket harga dan kuota, kontrol promo/free trial, pemantauan provisioning, validasi status pembayaran, penanganan tiket dukungan, serta kebijakan suspensi/grace period.
+- Kedua aplikasi berbagi data Control Plane seperti tenant, subscription, invoice, pricing plan, entitlement, provisioning job, domain verification, dan support ticket, tetapi memiliki **deployment, domain, role, permission, layout, dan audit trail** yang terpisah.
+- Super Admin tidak menjadi bagian dari database operasional tenant. Akses terhadap data tenant harus dibatasi, diaudit, dan hanya digunakan untuk kebutuhan support/operasional yang sah.
 
 ### B. Aplikasi Backoffice ERP (Web)
 - Pusat operasi retail berkapasitas besar:
