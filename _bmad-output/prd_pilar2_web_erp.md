@@ -17,6 +17,7 @@
 
 ### A. Hierarki Institusi & Master Data Esensial
 - **Struktur Institusi:** 1 Entitas Bisnis ➔ Multi-Cabang ➔ Multi-Gudang. Termasuk *Master Terminal POS* untuk pendaftaran mesin kasir offline.
+  - **Master Terminal POS:** Admin dapat mendaftarkan terminal kasir per Cabang/Gudang, mengatur kode terminal, mode POS (*Standalone* atau *Local Server Client*), metode pembayaran yang diizinkan, printer profile, status aktif/suspend/revoke, dan token aktivasi/pairing. Saat POS pertama kali diaktifkan, terminal wajib melakukan pairing ke Web ERP agar Device ID terikat ke Cabang/Gudang yang benar. Konfigurasi terminal disinkronkan ke POS agar transaksi offline tetap mengikuti aturan pusat.
 - **Master Barang & Jasa:** Hierarki *Kategori & Brand*. Mendukung *Barang Fisik (Inventory)*, *Jasa (Non-Inventory)*, dan *Digital*.
   - **Serial Number / Batch-Lot Tracking & Expiry Date Management:** Untuk barang bernilai tinggi (elektronik, alat, obat, makanan), pelacakan individual *Serial Number* atau per-*Batch/Lot*. Setiap Batch wajib mencatat **Tanggal Produksi** dan **Tanggal Kedaluwarsa (Expired Date)** pada saat Goods Receipt.
     - Di Master Item terdapat flag `Has Expiry Date` yang mengaktifkan validasi ini. **Tanggal Kedaluwarsa wajib diisi saat Goods Receipt** jika flag ini aktif — sistem memblokir konfirmasi GR jika field kosong.
@@ -24,11 +25,15 @@
     - Sistem **memblokir penjualan** barang yang Batch-nya sudah melewati tanggal kedaluwarsa. Jika Batch yang sudah diblokir dikembalikan melalui void atau retur, sistem mengevaluasi ulang status kedaluwarsa terhadap tanggal hari ini sebelum mengembalikannya ke stok tersedia.
     - **Alarm Kedaluwarsa Dini (Pre-Expiry Alert):** Konfigurasi ambang peringatan, misal: sistem memperingatkan staf Gudang jika ada Batch yang akan kedaluwarsa dalam X hari ke depan (contoh: 30 hari). Peringatan muncul di Warehouse Dashboard dan dapat ditembakkan via kanal notifikasi (Email/Telegram).
   - **Auto-Embalage (BOM Ringan Kemasan):** Memotong material pendukung (kardus/plastik) bersamaan penjualan. Opsi: dibebankan ke Struk Pelanggan, atau ditanggung sebagai *COGS* internal.
+  - **Master Embalase Rule:** Admin dapat mengatur aturan embalase per Cabang dan Kanal (*POS*, Web Sales, atau semua kanal). Rule minimal mencakup material embalase, pemicu (*per transaksi*, *per item*, *per kategori item*, atau manual), perhitungan kuantitas, mode biaya (*dibebankan ke Customer* atau *ditanggung Toko*), harga jual embalase bila ditagihkan, serta akun biaya/COGS bila ditanggung internal.
 - **Master Mitra Bisnis & Pricing:**
   - Penggabungan entitas Klien/Vendor satu tabel *(Toggle: IsCustomer & IsSupplier)*.
   - Tersedia *Membership & Loyalty Points* beserta tiering (Reguler/Silver/Platinum).
   - Mesin Otomasi Harga/Promo Bertingkat: berdasarkan Cabang, Kanal, dan Level Member. Termasuk aturan *"Beli 1 Gratis 1"*, diskon grosir, *Happy Hour* yang di-*broadcast* ke semua POS.
   - **Clone Pricelist antar Cabang:** Admin dapat menyalin (*clone*) konfigurasi Pricelist dari satu Cabang ke Cabang lain sebagai titik awal, lalu memodifikasi perbedaannya — menghindari input ulang dari nol saat membuka cabang baru.
+- **Master Sales Person / Sales Team:**
+  - Sales Person dikelola sebagai master tersendiri, terpisah dari Master Mitra Bisnis. Data minimal mencakup kode, nama, cabang utama, status aktif, dan tautan opsional ke User login internal.
+  - Untuk sales eksternal/agen, Sales Person dapat ditautkan secara opsional ke Master Mitra Bisnis agar data pembayaran komisi dan pajak tetap bisa dikelola tanpa mencampur domain customer/supplier dengan struktur tim sales internal.
 - **Min/Max Stock & Reorder Point (per Item per Gudang):**
   - Di Master Item, tiap SKU dapat dikonfigurasi dengan: **Minimum Stock Level** (ambang batas alarm stok kritis), **Maximum Stock Level** (batas pengisian gudang), dan **Reorder Quantity** (jumlah standar yang dipesan ulang).
   - Konfigurasi ini bersifat per-gudang, bukan global — Gudang Pusat Jakarta bisa punya min-stock berbeda dari Cabang Surabaya untuk SKU yang sama.
@@ -85,7 +90,7 @@
 - **Auto-DO (Bypass Manual Delivery Order):** Berlaku khusus untuk transaksi bertipe **Penjualan Langsung (*Cash & Carry Web*)** yang tidak memerlukan proses gudang terpisah. Sistem secara otomatis membentuk dan menyelesaikan Delivery Order di latar belakang saat Sales Invoice dikonfirmasi — stok terpotong dengan benar dan Audit Trail tetap merekam DO tersebut tanpa staf harus membuka halaman DO secara manual. Khusus Barang Jasa/Digital, DO di-bypass total (tidak terbentuk sama sekali). **Void pada Sales Invoice ini secara otomatis juga memvoid Delivery Order yang terbentuk bersamanya.**
 - **Manajemen Biaya Pengiriman Keluar (Shipping Cost):** Ongkir ke pelanggan bisa ditagihkan ke Klien (muncul di Faktur) ATAU ditanggung Toko (masuk Beban Operasional). Terintegrasi di dokumen DO/SI.
 - **Proteksi Piutang (*Credit Limit Blocker*):** Blokade otomatis SO jika total tagihan aktif + pesanan baru melebihi plafon kredit klien. Dapat di-*override* oleh Manager dengan catatan alasan wajib yang tercatat di Audit Trail. Jika pelanggan yang sama memicu blokir kembali dalam periode tertentu (configurable), sistem mengirim eskalasi notifikasi ke level lebih tinggi (SysAdmin/Direktur) — bukan hanya re-notif Manager yang sama.
-- **Pelacakan Salesman & Komisi:** Setiap SO/SI dapat dikaitkan dengan nama Salesman. Nilai komisi dihitung dan diakui **hanya saat Invoice berstatus Lunas Penuh** — pembayaran parsial tidak memicu perhitungan komisi proporsional. Jika Invoice dilunasi melalui beberapa tahap pembayaran, komisi dihitung saat pembayaran terakhir yang melengkapi pelunasan.
+- **Pelacakan Salesman & Komisi:** Setiap SO/SI dapat dikaitkan dengan Sales Person. Nilai komisi dihitung dan diakui **hanya saat Invoice berstatus Lunas Penuh** — pembayaran parsial tidak memicu perhitungan komisi proporsional. Jika Invoice dilunasi melalui beberapa tahap pembayaran, komisi dihitung saat pembayaran terakhir yang melengkapi pelunasan.
 - **Diskon Ad-Hoc:** Diskon manual bisa diaplikasikan di level Total Dokumen maupun per-Baris Item secara bersamaan.
 - **Pembayaran Majemuk (Split-Tender) di AR:** Pelunasan Invoice Pelanggan mendukung kombinasi bebas metode bayar: *Cash + E-Wallet + Potong Customer Deposit + Transfer Bank* dalam satu transaksi.
 - **Invoice Void & Invoice Revisi (Koreksi Dokumen Resmi):**
@@ -100,6 +105,8 @@
   - Bisa digunakan untuk melunasi Sales Invoice mendatang (auto-deduct), atau dicairkan tunai oleh pelanggan (*Cash Withdrawal*).
 - **Treasury & Multi-Channel Payment:**
   - Penerimaan dari E-Wallet (GoPay, ShopeePay), EDC, QRIS, Marketplace masuk ke akun *Clearing / Undeposited Funds* terlebih dahulu — bukan langsung ke rekening Bank.
+  - **Master Payment Method & Channel:** Admin dapat mengatur metode pembayaran dan channel/provider per Cabang, seperti Cash, Transfer Bank, EDC Debit/Credit, QRIS, E-Wallet, Marketplace, Customer Deposit, dan Giro. Setiap channel dapat memiliki akun *Clearing*, rekening settlement, status aktif, serta aturan sinkronisasi ke POS.
+  - **MDR & Surcharge Setting:** Channel pembayaran dapat memiliki aturan MDR/Admin Fee berbasis persen, nominal tetap, atau kombinasi. Surcharge dapat dinonaktifkan, ditagihkan ke Customer, atau ditanggung Toko. Jika ditagihkan ke Customer, nilai surcharge muncul di struk/invoice; jika ditanggung Toko, selisih settlement diposting sebagai Beban MDR/Admin Fee saat rekonsiliasi.
   - Pembayaran via *Cek / Giro Mundur* menjadikan Invoice berstatus Lunas, namun uang kembali berstatus *"Giro Belum Cair"* hingga tanggal efektif tiba.
   - **Giro Bounced:** Tombol darurat menghidupkan kembali utang/piutang jika Giro Mundur ditolak bank karena saldo kosong. Jika Giro yang di-Bounce sebelumnya sudah digunakan sebagai dasar **Cross-Settlement** dengan faktur lain, sistem memblokir proses Bounce langsung dan mengharuskan pembatalan Cross-Settlement terlebih dahulu sebelum piutang/utang dapat dihidupkan kembali.
 - **Bank Reconciliation Engine:**
@@ -133,7 +140,7 @@
 ### F. Multi-Department Analytics & Role-Based Dashboard
 - Layar pendaratan murni *role-based*: Sales, Gudang, Finance, dan Direksi masing-masing mendapat *widget* analitik yang berbeda dan relevan.
 - Arsitektur *Drag-and-Drop Widget Flexible*: Manajer dapat men-*pin*, memindahkan, atau menyembunyikan panel chart sesuai preferensi operasional harian.
-- **Modul Budget & Target Penjualan:** Admin dapat menyetel *Sales Target* per Cabang / per Salesman / per Periode. Dashboard Sales menampilkan persentase pencapaian vs target secara *real-time*.
+- **Modul Budget & Target Penjualan:** Admin dapat menyetel *Sales Target* sederhana per Cabang dan/atau per Sales Person dengan periode **Bulanan** atau **Tahunan**. Dashboard Sales menampilkan persentase pencapaian vs target secara *real-time*.
 
 ### G. Modul Administrasi, Keamanan Inti & Setup Sistem
 - **Opening Balance (Saldo Awal / Cut-Off):** Formulir impor massal untuk menyuntikkan saldo awal: Stok Fisik + Nilai Modal Barang (HPP), Sisa Hutang AP per Vendor, dan Sisa Piutang AR per Klien — tanpa perlu membuat dokumen transaksi bodong.
@@ -157,13 +164,13 @@
 ### FASE 1 — Core SCM Engine (MVP Layak Operasional)
 Fondasi wajib agar bisnis bisa berjalan & bertransaksi:
 - Struktur Multi-Branch/Warehouse + RBAC & Data Assignment
-- Master Data: Item (Serial/Batch), CoA, Auto-Numbering, Mitra Bisnis, Pricelist
+- Master Data: Item (Serial/Batch), CoA, Auto-Numbering, Mitra Bisnis, Pricelist, Sales Person, Terminal POS, Payment Method/Channel, Embalase Rule
 - Alur Pembelian (PO → GR → PI) & Penjualan (SQ → SO → DO → SI)
 - Inventory FIFO + Stock Adjustment + Stock Opname + Daily Snapshot
 - Dual-Taxation Engine (PPN + PPh) + Date-Effective Tax Timeline
 - Customer Wallet / Deposit & Credit Limit Blocker
 - Komisi Salesman, Konsinyasi, Auto-Embalage
-- Split-Tender Payment (Full Multi-Source Settlement: Cash + Bank + Deposit + Giro)
+- Split-Tender Payment (Full Multi-Source Settlement: Cash + Bank + Deposit + Giro) + Payment Channel Setting (EDC/QRIS/E-Wallet, MDR, Surcharge)
 - Job Costing / Production Assembly BOM
 - Min/Max Stock & Reorder Point per Item per Gudang
 - Konsinyasi Stok Terpisah (Off-Balance Consignment Book)
