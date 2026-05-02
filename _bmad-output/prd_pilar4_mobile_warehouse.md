@@ -3,7 +3,7 @@
 ## 1. Ringkasan Eksekutif
 **Pilar 4** adalah aplikasi mobile untuk staf Gudang agar pekerjaan fisik di lapangan dapat dieksekusi langsung dari perangkat genggam. Fokus utama aplikasi ini adalah mempercepat proses *receiving*, *stock opname*, perpindahan stok, dan aktivitas picking/packing tanpa memaksa staf kembali ke komputer Backoffice.
 
-Aplikasi ini dirancang sebagai alat operasional stok, bukan alat penjualan. Seluruh dokumen sumber, approval, pricing, accounting, dan konfigurasi tetap berasal dari Web ERP Pilar 2, sementara Mobile Warehouse menjadi antarmuka eksekusi lapangan yang ringan, cepat, dan akurat melalui scan barcode/kamera.
+Aplikasi ini dirancang sebagai alat pendataan operasional stok, bukan mesin transaksi. Seluruh dokumen sumber, approval, perubahan stok resmi, pricing, accounting, dan konfigurasi tetap berasal dari Web ERP Pilar 2, sementara Mobile Warehouse menjadi antarmuka input lapangan yang ringan dan cepat melalui scan barcode/kamera. Aplikasi ini ada karena pekerjaan gudang terjadi di rak, area receiving, dan lokasi fisik barang yang tidak praktis dikerjakan dari laptop.
 
 ---
 
@@ -16,11 +16,11 @@ Aplikasi ini dirancang sebagai alat operasional stok, bukan alat penjualan. Selu
 ---
 
 ## 3. Prinsip Produk & Batasan Scope
-- **Mobile sebagai Execution Layer:** Mobile Warehouse hanya mengeksekusi pekerjaan yang sudah memiliki konteks dari ERP, seperti PO yang akan diterima, sesi opname, transfer, atau picking list.
+- **Mobile sebagai Data Capture Layer:** Mobile Warehouse hanya membantu input dan pendataan pekerjaan gudang. Perubahan stok resmi tetap terjadi melalui review/konfirmasi di Web ERP.
 - **Non-Sales:** Aplikasi tidak membuat Sales Order, Sales Invoice, pembayaran, harga jual, promo, atau transaksi kasir.
-- **Scan-First Experience:** Alur utama mengutamakan scan barcode, QR code, serial number, batch/lot, dan input kuantitas cepat.
+- **Scan-First Online Experience:** Alur utama mengutamakan scan barcode, QR code, serial number, batch/lot, dan input kuantitas cepat. Saat scan, aplikasi wajib bertanya ke API Web ERP untuk validasi produk, status item, dan informasi stok terkait.
 - **Warehouse Assignment:** User hanya dapat melihat dan mengeksekusi pekerjaan untuk Cabang/Gudang yang diberikan oleh RBAC dan Data Assignment di Web ERP.
-- **Online-First dengan Toleransi Gangguan:** Aplikasi diutamakan online agar stok pusat tetap akurat, tetapi boleh menyimpan draft kerja sementara saat koneksi tidak stabil. Konfirmasi final ke ERP wajib berhasil sebelum dokumen dianggap selesai.
+- **Online Required untuk Validasi:** Mobile Warehouse harus online untuk pencarian/scan produk dan validasi stok ke API Web ERP. Draft lokal hanya boleh dipakai sebagai penampung input sementara untuk pekerjaan seperti Stock Opname atau Receiving, dan tidak boleh memengaruhi stok sampai dikirim ke Web ERP serta direview/diterima oleh Admin.
 
 ---
 
@@ -32,14 +32,15 @@ Aplikasi ini dirancang sebagai alat operasional stok, bukan alat penjualan. Selu
 - **Device Registration:** Perangkat mobile dapat didaftarkan sebagai perangkat kerja gudang untuk kebutuhan audit, keamanan, dan pembatasan akses.
 - **Audit Trail:** Setiap aksi penting seperti scan, submit receiving, koreksi qty, konfirmasi opname, dan cancel task tercatat dengan User, perangkat, waktu, Gudang, dan dokumen sumber.
 
-### B. Receiving Mobile (Penerimaan Barang)
-- **Receiving berdasarkan Dokumen Sumber:** Staf Gudang menerima barang berdasarkan Purchase Order, Goods Receipt draft, Transfer In, atau dokumen penerimaan lain yang dibuat dari ERP.
+### B. Receiving Mobile (Penerimaan Barang dari Supplier)
+- **Receiving Supplier Terpisah dari Transfer Gudang:** Penerimaan barang dari supplier dibedakan dari penerimaan transfer antar gudang. Receiving supplier dapat dimulai dari Purchase Order atau dibuat sebagai receiving langsung tanpa PO sesuai kebutuhan operasional.
 - **Scan Item & Validasi Qty:** User scan barcode item, memasukkan qty diterima, dan sistem membandingkan dengan qty yang diharapkan.
 - **Batch/Lot, Serial Number & Expiry Date:** Item yang wajib batch/serial mengikuti konfigurasi Master Item. Jika item memiliki `Has Expiry Date`, tanggal produksi dan tanggal kedaluwarsa wajib diisi sebelum penerimaan dapat disubmit.
-- **Partial Receiving:** Sistem mendukung penerimaan sebagian. Sisa qty tetap terbuka di dokumen sumber sesuai aturan ERP.
-- **Over-Receiving Policy:** Penerimaan melebihi qty dokumen sumber mengikuti toleransi yang dikonfigurasi. Jika melewati batas, submit diblokir atau memerlukan approval Supervisor.
+- **Receiving Langsung Tanpa PO:** Mobile dapat membantu input receiving langsung tanpa PO. Karena tidak ada qty pembanding dari PO, proses ini tidak memiliki batasan over-receiving, tetapi hasil input tetap masuk ke Web ERP untuk review Admin sebelum stok resmi berubah.
+- **Partial Receiving dari PO:** Sistem mendukung penerimaan sebagian dari PO. Sisa qty tetap terbuka di dokumen sumber sesuai aturan ERP.
+- **Over-Receiving dari PO:** Jika receiving dimulai dari PO dan qty diterima melebihi qty PO, mobile menampilkan notifikasi/peringatan over-receiving. Input tidak ditolak; data tetap dapat disimpan sebagai transaksi receiving draft dan wajib direview oleh Admin di Web ERP sebelum berdampak ke stok resmi.
 - **Foto/Lampiran Bukti:** User dapat melampirkan foto surat jalan, kondisi barang rusak, label kemasan, atau bukti penerimaan lain.
-- **Barang Rusak Saat Terima:** Qty rusak dapat dicatat terpisah dari qty layak terima. Resolusi akhir mengikuti alur RMA/Pending Resolution di ERP.
+- **Barang Rusak Saat Terima:** Qty rusak dapat dicatat terpisah sebagai *Bad Stock*. Barang bad stock tidak masuk stok tersedia; secara konfigurasi dapat diarahkan ke gudang/lokasi khusus seperti Gudang Retur atau Gudang Bad Stock untuk review lanjutan di ERP.
 
 ### C. Stock Opname Mobile
 - **Sesi Opname dari ERP:** Stock Opname Session dibuat di Web ERP, lalu muncul di mobile sesuai Gudang dan area yang ditugaskan.
@@ -50,7 +51,7 @@ Aplikasi ini dirancang sebagai alat operasional stok, bukan alat penjualan. Selu
 - **Resume Draft:** Hasil hitung yang belum selesai dapat disimpan sebagai draft dan dilanjutkan sebelum sesi ditutup.
 
 ### D. Mutasi, Putaway, dan Lokasi Stok
-- **Transfer In/Out Mobile:** Mobile mendukung eksekusi pengiriman dan penerimaan transfer antar Gudang/Cabang yang sudah dibuat di ERP.
+- **Transfer Gudang Terpisah dari Receiving Supplier:** Mobile mendukung input pengiriman dan penerimaan transfer antar Gudang/Cabang berdasarkan dokumen transfer yang dibuat di ERP. Proses ini tidak dicampur dengan receiving barang dari supplier.
 - **Putaway:** Setelah receiving, staf dapat diarahkan untuk meletakkan barang ke lokasi/rak/bin tertentu jika tenant menggunakan manajemen lokasi.
 - **Location/Bin Support:** Sistem mendukung scan lokasi/rak/bin secara opsional. Jika tenant belum memakai bin location, proses tetap berjalan di level Gudang.
 - **In-Transit Visibility:** Barang yang sudah Transfer Out tetapi belum Transfer In berada dalam status *In-Transit* dan tidak tersedia untuk dijual/dipakai.
@@ -71,9 +72,11 @@ Aplikasi ini dirancang sebagai alat operasional stok, bukan alat penjualan. Selu
 
 ### G. Sinkronisasi & Koneksi
 - **Data dari ERP:** Mobile menerima master item, barcode, batch/serial requirement, dokumen kerja, assignment Gudang, dan konfigurasi opname/picking dari Web ERP.
-- **Draft Saat Koneksi Tidak Stabil:** Mobile boleh menyimpan draft scan lokal sementara. Dokumen final seperti Receiving, Transfer, dan Stock Opname hanya dianggap selesai setelah berhasil disubmit dan diterima ERP.
-- **Conflict Handling:** Jika data ERP berubah saat user sedang bekerja, sistem memberi notifikasi dan meminta refresh/rekonsiliasi sebelum submit final.
-- **Status Sync Jelas:** User selalu melihat apakah task masih draft lokal, sedang submit, berhasil dikonfirmasi ERP, atau gagal dan perlu tindakan.
+- **Online Saat Scan:** Pencarian produk, validasi barcode, dan pengecekan stok saat scan dilakukan ke API Web ERP. Jika koneksi tidak tersedia, user tidak dapat melakukan validasi scan baru.
+- **Draft Lokal untuk Input Lapangan:** Mobile boleh menyimpan draft lokal untuk Stock Opname dan Receiving agar pekerjaan lapangan dapat di-hold sebelum dikirim. Draft ini hanya berisi input kerja dan tidak mengubah stok resmi.
+- **Submit ke Web untuk Review:** Setelah pekerjaan selesai, draft dikirim ke Web ERP sebagai bahan review Admin/Supervisor. Stok resmi baru berubah setelah Admin menyetujui atau memproses hasil input tersebut di Web ERP.
+- **Conflict Handling:** Jika data ERP berubah saat user sedang bekerja, sistem memberi notifikasi dan meminta refresh/rekonsiliasi sebelum draft dapat dikirim untuk review.
+- **Status Sync Jelas:** User selalu melihat apakah task masih draft lokal, sedang dikirim, menunggu review Admin, diterima, ditolak, atau perlu koreksi.
 
 ### H. Dashboard Operasional Gudang
 - **Task List:** User melihat daftar pekerjaan yang relevan: Receiving Pending, Opname Active, Transfer Pending, Picking List, dan Packing Pending.
@@ -85,10 +88,10 @@ Aplikasi ini dirancang sebagai alat operasional stok, bukan alat penjualan. Selu
 
 ## 5. Aturan Bisnis & Constraint Penting
 1. **ERP tetap Source of Truth:** Mobile tidak menjadi sumber master data. Item, warehouse, bin, user, permission, dokumen, dan aturan validasi berasal dari Web ERP.
-2. **Konfirmasi Final Harus ke ERP:** Draft lokal tidak boleh dianggap sebagai stok resmi sebelum ERP menerima dan mengkonfirmasi transaksi.
+2. **Mobile Tidak Mem-posting Stok Langsung:** Draft atau submit dari mobile tidak boleh langsung mengubah stok resmi. Semua hasil input mobile harus masuk ke Web ERP untuk review/konfirmasi Admin terlebih dahulu.
 3. **Serial/Batch Wajib Taat Master Item:** Item serial/batch tidak boleh diproses sebagai item biasa. Validasi ini berlaku untuk receiving, transfer, opname, picking, dan retur inspeksi.
 4. **Expiry Date Wajib Saat Receiving:** Jika item mengaktifkan `Has Expiry Date`, receiving diblokir sampai tanggal produksi/kedaluwarsa diisi.
-5. **Tidak Ada Transaksi Finansial di Mobile Warehouse:** Mobile tidak membuat invoice, payment, jurnal manual, pricing, promo, atau settlement.
+5. **Tidak Ada Transaksi Resmi di Mobile Warehouse:** Mobile tidak membuat invoice, payment, jurnal manual, pricing, promo, settlement, maupun posting stok final. Mobile hanya membantu pendataan barang dan input lapangan untuk transaksi/dokumen yang diproses di Web ERP.
 6. **Assignment Gudang Membatasi Data:** User tidak boleh melihat atau memproses task Gudang di luar assignment-nya.
 7. **Selisih Fisik Tidak Langsung Posting:** Variance dari stock opname harus direview dan diposting melalui mekanisme Stock Adjustment di ERP.
 8. **Audit Trail Wajib untuk Koreksi:** Koreksi qty, override over-receiving, short pick, dan pembatalan task wajib mencatat alasan dan user yang bertanggung jawab.
@@ -98,21 +101,24 @@ Aplikasi ini dirancang sebagai alat operasional stok, bukan alat penjualan. Selu
 ## 6. Roadmap Eksekusi (Development Phases)
 
 ### FASE 1 — Core Mobile Warehouse
-Fondasi agar aktivitas gudang utama dapat berjalan:
-- Login ERP + Warehouse Assignment
-- Task List Receiving dan Stock Opname
-- Receiving berdasarkan PO/Transfer In
-- Scan barcode/kamera untuk item
-- Input qty, batch/lot, serial number, dan expiry date
-- Partial Receiving dan catatan barang rusak
-- Stock Opname Session dari ERP
-- Blind Count Mode dan draft count
-- Submit hasil ke ERP dengan status sync jelas
-- Lampiran foto sederhana untuk receiving/opname
-- Audit Trail dasar per aksi mobile
+Fondasi paling sederhana agar mobile sudah berguna di area gudang:
+- Otentikasi user ERP + Warehouse Assignment
+- Input Stock Opname berdasarkan sesi yang dibuat di Web ERP
+- Scan barcode/kamera untuk identifikasi Item
+- Input hasil hitung fisik item saat Stock Opname
+- Melihat jumlah stok per Item di Gudang sesuai assignment user
+- Melihat posisi/lokasi stok di Gudang jika tenant menggunakan lokasi/rak/bin
+- Draft lokal Stock Opname sebelum dikirim ke Web ERP
+- Submit hasil Stock Opname ke Web ERP untuk review Admin
+- Audit Trail dasar untuk login, scan, input count, dan submit opname
 
-### FASE 2 — Transfer, Putaway, dan Exception Handling
-Fitur penguat operasional gudang multi-lokasi:
+### FASE 2 — Receiving, Transfer, dan Exception Handling
+Fitur lanjutan untuk input penerimaan dan mutasi barang:
+- Receiving supplier berdasarkan PO
+- Receiving supplier langsung tanpa PO
+- Input qty, batch/lot, serial number, dan expiry date saat receiving
+- Partial Receiving dan catatan barang rusak sebagai Bad Stock
+- Notifikasi over-receiving dari PO dan review Admin di Web ERP
 - Transfer Out/In mobile
 - Partial Transfer Receipt dan status In-Transit
 - Putaway ke lokasi/rak/bin
@@ -128,6 +134,6 @@ Fitur fulfillment dan gudang lanjutan:
 - Packing verification
 - Short Pick Handling
 - Multi-counter opname per area/rak
+- Lampiran foto untuk receiving/opname/exception
 - Integrasi scanner Bluetooth/industrial handheld lebih lengkap
 - Optimasi rute picking dan rekomendasi lokasi barang
-
