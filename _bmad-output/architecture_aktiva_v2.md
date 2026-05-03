@@ -138,7 +138,33 @@ Tidak ada query lintas tenant langsung dari Tenant Backend tanpa melalui policy 
 
 ## 6. Backend Architecture
 
-Backend tenant menggunakan **.NET 10 Modular Monolith**. Satu deployable backend dapat berisi beberapa modul domain dengan boundary yang jelas.
+Backend tenant menggunakan **.NET 10** dengan pendekatan **Modular Monolith Behavior**: domain dipecah menjadi modul besar dengan boundary jelas, tetapi tetap berbagi database tenant, kontrak domain, audit, identity, dan aturan transaksi yang konsisten. Secara deployment, modul besar dapat dipisah menjadi beberapa API/service internal agar update modul tertentu tidak selalu mematikan seluruh backend.
+
+Web client tidak memanggil semua modul API secara langsung. Web ERP mengakses satu **Tenant API Gateway/BFF** sebagai pintu masuk utama. Gateway meneruskan request ke API modul besar seperti Master, Purchase, Sales, Inventory, Finance, POS Integration, dan Mobile Warehouse.
+
+```text
+Web ERP / Mobile / POS Sync
+  |
+  +-- Tenant API Gateway / BFF
+        |
+        +-- Master API
+        +-- Purchase API
+        +-- Sales API
+        +-- Inventory API
+        +-- Finance API
+        +-- POS Integration API
+        +-- Mobile Warehouse API
+        +-- Reporting / Worker API
+```
+
+Pola ini adalah **modular distributed monolith**, bukan microservices penuh pada fase awal. Modul boleh dipisah proses/deployable untuk mengurangi blast radius deployment, tetapi tidak membawa database sendiri-sendiri dan tidak mengorbankan konsistensi transaksi inti.
+
+### Not Microservices Boundary
+- Setiap modul API boleh memiliki deployable/process sendiri, tetapi tetap berada dalam satu model domain tenant yang sama.
+- Semua modul tenant berbagi satu Tenant DB per tenant; tidak ada database per service pada fase awal.
+- Cross-module consistency tetap dikontrol oleh backend, bukan dilepas sepenuhnya ke eventual consistency.
+- Event digunakan untuk posting, retry, sinkronisasi, dan proses lanjutan; bukan alasan untuk menghilangkan ownership domain atau validasi transaksi.
+- Jika suatu modul harus dipecah menjadi microservice penuh di masa depan, keputusan tersebut harus disertai pemisahan database, contract versioning, observability, dan operational ownership yang matang.
 
 ### Modul Awal
 - **Identity & Access:** User, role, permission, branch/warehouse assignment.
@@ -156,7 +182,19 @@ Backend tenant menggunakan **.NET 10 Modular Monolith**. Satu deployable backend
 - **Audit & Notification:** Audit trail, alarm, email/Telegram/WhatsApp dispatch.
 
 ### Internal Communication
-Modul dapat memanggil service/domain API internal, tetapi database write harus tetap melalui aggregate/service pemilik domain. Untuk event penting, backend menggunakan domain event internal.
+Internal communication menggunakan pendekatan **event-based**. Modul transaksi menerbitkan domain event ketika dokumen bisnis berubah status, lalu modul terkait seperti Inventory dan Finance memproses posting berdasarkan event tersebut.
+
+Setiap transaksi bisnis yang membutuhkan efek lintas modul wajib memiliki status posting per domain, misalnya:
+
+- `InventoryPostingStatus`: NotRequired, Pending, Complete, Failed, Partial.
+- `FinancePostingStatus`: NotRequired, Pending, Complete, Failed, Partial.
+- `OverallPostingStatus`: NotRequired, Pending, Complete, Failed, Partial.
+
+Dengan pola ini, kegagalan posting Inventory tidak harus membuat seluruh transaksi bisnis diinput ulang. Admin atau sistem retry dapat melakukan **retry/reposting khusus Inventory**. Prinsip yang sama berlaku untuk Finance: posting jurnal yang gagal dapat di-retry secara terpisah tanpa mengulang dokumen sumber.
+
+`OverallPostingStatus` dihitung dari status posting per domain agar user/admin dapat melihat kondisi dokumen secara jelas, misalnya Inventory sudah `Complete` tetapi Finance masih `Failed`. Dokumen dengan status partial wajib muncul di dashboard operasional/admin untuk tindakan lanjut.
+
+Posting handler wajib idempotent: event yang sama boleh diproses ulang tanpa membuat stock ledger atau journal ganda. Setiap posting ledger/journal wajib memiliki reference unik seperti `SourceDocumentId + PostingType + PostingVersion` agar repost tidak membuat duplikasi. Setiap kegagalan menyimpan error reason, retry count, last retry time, dan status terakhir agar dapat dipantau dari dashboard operasional/admin.
 
 Contoh event internal:
 
@@ -174,7 +212,9 @@ Contoh event internal:
 ## 7. Frontend Architecture
 
 ### Web ERP
-Web ERP menggunakan Vue.js SPA/PWA.
+Web ERP menggunakan **Vue 3** sebagai SPA/PWA dan dapat memakai template frontend komersial yang sudah dibeli sebagai baseline UI.
+
+Web ERP Pilar 2 menggunakan **Materialize by PIXINVENT** sebagai baseline UI. Framework pendukung mengikuti stack template: **Vuetify** untuk UI component, **Pinia** untuk state management, Vue Router/file-based routing convention dari template, **CASL** untuk client-side access control, serta `useApi`/`$api` berbasis **VueUse/ofetch** untuk API client. Seluruh permission tetap divalidasi ulang di backend; CASL hanya untuk UX dan route/navigation guard di frontend.
 
 Struktur UI mengikuti domain modul:
 
@@ -188,6 +228,8 @@ Struktur UI mengikuti domain modul:
 - POS & Payment Setup.
 
 Frontend tidak menjalankan logic bisnis inti. Validasi UI boleh membantu user, tetapi keputusan final tetap di backend.
+
+Web ERP hanya mengakses Tenant API Gateway/BFF sebagai API utama. Detail pemecahan API modul internal tidak diekspos langsung ke frontend agar routing, auth, versioning, dan kontrak UI tetap stabil.
 
 ### Tenant Control Panel dan Super Admin
 Tenant Control Panel dan Super Admin harus aplikasi web terpisah dari Web ERP:
@@ -206,8 +248,10 @@ Keduanya memakai Control Plane API, bukan Tenant Backend API, kecuali ada flow s
 ### POS
 POS memiliki local backend sendiri:
 
-- POS API lokal menyimpan transaksi dan outbox.
-- POS UI adalah thin client.
+- POS UI menggunakan **Flutter Desktop** sebagai thin client.
+- POS API lokal menggunakan **.NET 10** dan menyimpan transaksi serta outbox.
+- Mode Single/Standalone menggunakan **SQLite** sebagai database lokal.
+- Mode Client-Server Lokal menggunakan **SQL Server** sebagai database server toko.
 - POS tetap dapat bertransaksi saat internet putus.
 - Nomor transaksi offline memakai nomor sementara unik per terminal.
 - Sync ke ERP menggunakan outbox queue.
@@ -217,6 +261,7 @@ ERP tetap memvalidasi push POS dan mengembalikan status confirmed/error.
 ### Mobile Warehouse
 Mobile Warehouse berbeda dari POS:
 
+- Mobile Warehouse menggunakan **Flutter**.
 - Tidak offline-first untuk transaksi.
 - Scan dan lookup item/stok harus online ke Tenant Backend API.
 - Draft lokal hanya untuk input kerja seperti Stock Opname atau Receiving.
@@ -232,12 +277,18 @@ Fase 1 Mobile Warehouse hanya mencakup otentikasi, input Stock Opname, scan item
 ### Database
 - **Control Plane DB:** Satu database global untuk SaaS/platform.
 - **Tenant DB:** Satu database per tenant.
-- **POS Local DB:** Database lokal per POS API/server toko.
+- **POS Local DB:** Mode Single/Standalone menggunakan SQLite. Mode Client-Server Lokal menggunakan SQL Server.
 
-Database utama menggunakan SQL Server.
+Database utama menggunakan **SQL Server**. ORM backend menggunakan **Entity Framework Core** di atas .NET 10.
 
 ### Migration
-Migration Tenant DB harus idempotent dan dapat dijalankan oleh provisioning job. Setiap Tenant DB menyimpan schema version agar upgrade dapat dilacak.
+Database migration menggunakan **EF Core Migration** sebagai mekanisme utama. Control Plane DB dan Tenant DB memiliki migration path terpisah.
+
+Production migration dijalankan manual setelah lulus QA. Tenant DB dimigrate melalui migration runner/provisioning job yang menjalankan migration per tenant, mencatat status sukses/gagal di Control Plane, dan mendukung retry untuk tenant yang gagal.
+
+Tenant baru selalu diprovisioning dengan schema versi terbaru. Untuk perubahan database berisiko tinggi, migration dapat menggunakan custom SQL yang direview sebelum dijalankan.
+
+Setiap Tenant DB wajib memiliki schema version yang dapat dibaca oleh Tenant Backend. Aplikasi versi baru harus memiliki aturan kompatibilitas schema: jika Tenant DB belum mencapai versi minimum yang dibutuhkan modul tertentu, request tenant tersebut harus diblokir dengan status maintenance/migration required, bukan diproses dengan asumsi schema sudah terbaru.
 
 ### Data Ownership
 Tabel dikelompokkan berdasarkan modul pemilik. Modul lain boleh membaca melalui query model/API internal, tetapi write harus melalui service modul pemilik.
@@ -359,12 +410,13 @@ POS sync menggunakan pola outbox dari POS lokal ke Tenant Backend.
 ### Outbound POS ke ERP
 - POS membuat transaksi lokal.
 - Transaksi masuk outbox.
-- Saat online, POS push ke ERP.
+- Saat online, POS API menggunakan **Hangfire lokal** untuk mengirim/upload transaksi dari local POS ke Web ERP.
 - ERP memvalidasi stok, periode, terminal, payment, dan data master.
 - ERP mengembalikan confirmed atau error.
+- Job upload POS harus aman di-retry dan memakai idempotency key agar transaksi tidak dobel saat koneksi putus/ulang.
 
 ### Inbound ERP ke POS
-ERP mengirim atau menyediakan update untuk:
+ERP mengirim update ke POS melalui **RabbitMQ** di server. POS Standalone atau Local Server POS menjalankan subscriber untuk menerima perubahan data yang relevan.
 
 - Stock.
 - Pricelist.
@@ -373,7 +425,9 @@ ERP mengirim atau menyediakan update untuk:
 - Terminal config.
 - Payment method/channel.
 
-POS harus memiliki fallback periodic sync selain event-driven update.
+POS tetap harus memiliki fallback periodic sync selain RabbitMQ subscriber agar data bisa dipulihkan jika pesan terlewat atau POS offline terlalu lama.
+
+Setiap update ERP ke POS wajib memiliki `DataVersion` atau `EventSequence` monoton per tenant/cabang/domain data. POS menyimpan watermark terakhir yang berhasil diproses. Fallback periodic sync menggunakan watermark ini untuk mengambil delta yang terlewat dan melakukan rekonsiliasi jika subscriber RabbitMQ offline atau message tidak diterima.
 
 ### Idempotency
 Setiap transaksi POS harus memiliki idempotency key yang stabil agar retry tidak membuat transaksi ganda.
@@ -438,11 +492,35 @@ File storage digunakan untuk:
 - Report export.
 - Support ticket attachment.
 
-File metadata disimpan di database tenant/control plane sesuai konteksnya. File binary disimpan di object storage atau storage service yang dapat diganti tanpa mengubah domain logic.
+File metadata disimpan di database tenant/control plane sesuai konteksnya. Untuk fase 1, file binary disimpan di **folder filesystem yang dikonfigurasi** pada server/volume tertentu. Path root storage harus berasal dari konfigurasi environment, bukan hardcode.
+
+Walaupun fase 1 memakai folder lokal/volume, akses file tetap harus melalui abstraction service, misalnya `IFileStorageService`. Dengan begitu penyimpanan dapat ditingkatkan kemudian ke cloud storage, mounted volume, block storage, atau object storage tanpa mengubah domain logic.
+
+Struktur folder minimal harus memisahkan konteks tenant dan jenis file, misalnya:
+
+```text
+{storage_root}/
+  control-plane/
+  tenants/
+    {tenant_id}/
+      attachments/
+      reports/
+      templates/
+      logos/
+```
+
+Database hanya menyimpan metadata dan storage key/path relatif. API tidak boleh mengekspos absolute server path ke client.
 
 ---
 
 ## 17. Background Jobs
+
+Background job menggunakan **Hangfire**.
+
+Hangfire digunakan di dua area:
+
+1. **POS API Lokal:** Mengirim/upload transaksi dari local POS ke Web ERP, menjalankan retry upload, dan mengelola status outbox.
+2. **Tenant Backend/Web ERP:** Memproses pekerjaan internal seperti posting inventory, posting finance, report export, notification dispatch, reconciliation, snapshot, dan job administratif lain.
 
 Background job digunakan untuk:
 
@@ -455,8 +533,12 @@ Background job digunakan untuk:
 - Domain revalidation.
 - Cleanup file/report expired.
 - Daily stock snapshot.
+- Posting inventory.
+- Posting finance.
 
 Job harus idempotent dan menyimpan status proses agar aman di-retry.
+
+Untuk distribusi update dari ERP ke POS seperti perubahan harga, promo, stok, member, terminal config, dan payment method/channel, sistem menggunakan **RabbitMQ** di server dengan subscriber di POS Standalone atau Local Server POS.
 
 ---
 
@@ -478,7 +560,7 @@ Audit trail tenant dan Control Plane dipisahkan.
 ## 19. Deployment Strategy
 
 ### Fase Awal
-Deployment awal dapat memakai:
+Deployment awal menggunakan **Docker Compose**. Setiap aplikasi/service utama berjalan sebagai container, dengan konfigurasi environment per deployment.
 
 - Control Plane API + DB.
 - Tenant Backend API.
@@ -490,6 +572,18 @@ Deployment awal dapat memakai:
 - File storage.
 
 POS API berjalan di lingkungan toko. Mobile Warehouse adalah client app yang memakai Tenant Backend API.
+
+Pada fase awal, database SQL Server dapat dijalankan terpisah dari container aplikasi sesuai kebutuhan operasional dan backup. File storage menggunakan mounted folder/volume yang dikonfigurasi.
+
+Deployment production minimal wajib mencakup:
+
+- Reverse proxy di depan web/API.
+- TLS/HTTPS untuk seluruh akses publik.
+- Environment secret/configuration dipisahkan dari source code.
+- Backup terjadwal untuk Control Plane DB, Tenant DB, POS server database, dan file storage volume.
+- Volume persistence untuk SQL Server, RabbitMQ, Hangfire storage, dan file storage.
+- Health check untuk API, worker, RabbitMQ, database, dan storage path.
+- Log retention dasar untuk audit troubleshooting.
 
 ### Scaling
 Scaling awal difokuskan pada:
@@ -546,14 +640,23 @@ Karena database tenant terpisah, tenant besar dapat dipindahkan ke server databa
 ## 21. Open Architecture Decisions
 Keputusan berikut perlu dikunci pada tahap desain teknis berikutnya:
 
-1. Struktur repository: monorepo atau multi-repo.
-2. Framework detail untuk Vue UI dan mobile app.
-3. ORM dan migration strategy final.
-4. Message/event mechanism internal.
-5. Object storage provider.
-6. Background job runner.
-7. POS local database engine.
-8. Mobile app technology final.
-9. Hosting model awal.
-10. CI/CD dan environment strategy.
+### Keputusan yang Sudah Dikunci
 
+1. **Repository Strategy:** Aktiva V2 menggunakan **monorepo modular** pada fase awal untuk mempercepat koordinasi lintas pilar, menjaga konsistensi kontrak API/shared model, dan memudahkan refactor besar selama produk masih berkembang. Multirepo dapat dipertimbangkan ulang ketika modul sudah stabil dan tim/release cycle mulai terpisah jelas.
+2. **Pilar 2 Frontend Framework:** Web ERP menggunakan **Vue 3** dengan template **Materialize by PIXINVENT** sebagai baseline UI. Framework pendukung mengikuti stack template: Vuetify untuk UI component, Pinia untuk state management, Vue Router/file-based routing convention dari template, CASL untuk client-side access control, serta `useApi`/`$api` berbasis VueUse/ofetch untuk API client. Seluruh permission tetap divalidasi ulang di backend; CASL hanya untuk UX dan route/navigation guard di frontend.
+3. **Backend Platform:** Backend menggunakan **.NET 10**.
+4. **ORM dan Database:** Backend menggunakan **Entity Framework Core** dengan **SQL Server** sebagai database utama.
+5. **Tenant Backend Shape:** Backend tenant memakai pola **Tenant API Gateway/BFF + API modul besar** untuk Master, Purchase, Sales, Inventory, Finance, POS Integration, Mobile Warehouse, dan Reporting. Behavior tetap modular-monolith: satu Tenant DB, boundary domain kuat, dan bukan microservices penuh pada fase awal.
+6. **Mobile App Technology:** Mobile Warehouse menggunakan **Flutter**.
+7. **POS Technology:** POS menggunakan **Flutter Desktop** untuk UI, **.NET 10 API** untuk POS API lokal, **SQLite** untuk Mode Single/Standalone, serta **SQL Server** untuk Mode Client-Server Lokal.
+8. **Internal Message/Event Mechanism:** Backend menggunakan mekanisme **event-based** untuk efek lintas modul. Transaksi bisnis menyimpan status posting per domain seperti `InventoryPostingStatus` dan `FinancePostingStatus` dengan nilai NotRequired, Pending, Complete, Failed, atau Partial. Posting Inventory dan Finance harus idempotent serta dapat di-retry/repost secara terpisah tanpa mengulang dokumen sumber.
+9. **File Storage Fase 1:** File binary disimpan di folder filesystem/volume yang dikonfigurasi. Akses file tetap melalui abstraction service agar penyimpanan dapat dipindah ke cloud storage, mounted volume, block storage, atau object storage pada fase berikutnya tanpa mengubah domain logic.
+10. **Background Job Runner:** Sistem menggunakan **Hangfire**. Hangfire di POS API lokal menangani upload transaksi dari local POS ke Web ERP dan retry outbox. Hangfire di Tenant Backend/Web ERP menangani proses internal seperti posting inventory, posting finance, report export, notification, reconciliation, dan job administratif lain.
+11. **ERP-to-POS Update Messaging:** Update dari ERP ke POS seperti harga, promo, stok, member, terminal config, dan payment method/channel menggunakan **RabbitMQ** di server dengan subscriber di POS Standalone atau Local Server POS. POS tetap memiliki fallback periodic sync.
+12. **Hosting Model Awal:** Deployment awal menggunakan **Docker Compose** untuk menjalankan aplikasi/service utama sebagai container. SQL Server dan file storage dapat ditempatkan pada server/volume yang dikonfigurasi sesuai kebutuhan operasional.
+13. **CI/CD Fase Awal:** CI/CD dilakukan **manual** setelah aplikasi lulus QA. Build, deployment, migration, dan restart service dilakukan secara terkendali oleh tim sampai proses release cukup matang untuk diautomasi.
+14. **Database Migration Strategy:** Database migration menggunakan **EF Core Migration** sebagai mekanisme utama. Control Plane DB dan Tenant DB memiliki migration path terpisah. Production migration dijalankan manual setelah lulus QA. Tenant DB dimigrate melalui migration runner/provisioning job yang menjalankan migration per tenant, mencatat status sukses/gagal di Control Plane, dan mendukung retry untuk tenant yang gagal. Tenant baru selalu diprovisioning dengan schema versi terbaru. Untuk perubahan database berisiko tinggi, migration dapat menggunakan custom SQL yang direview sebelum dijalankan.
+
+### Keputusan yang Masih Terbuka
+
+Tidak ada open architecture decision yang tersisa pada tahap ini.
